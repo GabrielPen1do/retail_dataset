@@ -1,5 +1,8 @@
 package org.dataset
 
+import kotlin.math.ceil
+import kotlin.math.log10
+
 object SalesAnalytics {
     fun descriptiveStatisticSections(sales: List<Sales>): List<TableSection> =
         listOf(
@@ -112,6 +115,92 @@ object SalesAnalytics {
             displayColumn = MonthFormatter::display
         )
 
+    fun quantityHistogram(sales: List<Sales>): HistogramData {
+        require(sales.isNotEmpty()) { "Nao e possivel gerar histograma de uma lista vazia." }
+
+        val values = sales.map { it.quantity }
+        val minValue = values.minOrNull() ?: 0
+        val maxValue = values.maxOrNull() ?: 0
+        val classCount = maxOf(1, ceil(1 + 3.322 * log10(values.size.toDouble())).toInt())
+        val totalAmplitude = maxValue - minValue + 1
+        val classWidth = maxOf(1, ceil(totalAmplitude.toDouble() / classCount).toInt())
+
+        val bins = MutableList(classCount) { index ->
+            val lowerBound = minValue + index * classWidth
+            val isLast = index == classCount - 1
+            val upperBound = if (isLast) maxValue else lowerBound + classWidth - 1
+
+            HistogramBin(
+                lowerBound = lowerBound,
+                upperBound = upperBound,
+                frequency = 0
+            )
+        }
+
+        values.forEach { value ->
+            val rawIndex = (value - minValue) / classWidth
+            val index = rawIndex.coerceIn(0, classCount - 1)
+            val current = bins[index]
+            bins[index] = current.copy(frequency = current.frequency + 1)
+        }
+
+        return HistogramData(
+            title = "Histograma de Quantity",
+            variableName = "Quantity",
+            classCount = classCount,
+            classWidth = classWidth,
+            sampleSize = values.size,
+            bins = bins
+        )
+    }
+
+    fun quantityBoxPlotByCategory(sales: List<Sales>): BoxPlotData {
+        require(sales.isNotEmpty()) { "Nao e possivel gerar boxplot de uma lista vazia." }
+
+        val categories = sales
+            .groupBy { it.productCategory }
+            .toSortedMap()
+            .map { (category, group) ->
+                buildBoxPlotCategory(category, group.map { it.quantity.toDouble() })
+            }
+
+        val globalMin = categories.minOfOrNull { it.lowerWhisker } ?: 0.0
+        val globalMax = categories.maxOfOrNull { category ->
+            maxOf(category.upperWhisker, category.outliers.maxOrNull() ?: category.upperWhisker)
+        } ?: 0.0
+
+        return BoxPlotData(
+            title = "Boxplot de Quantity por Product Category",
+            variableName = "Quantity",
+            categoryLabel = "Product Category",
+            categories = categories,
+            globalMin = globalMin,
+            globalMax = globalMax
+        )
+    }
+
+    fun salesVolumeByCategory(sales: List<Sales>): BarChartData {
+        require(sales.isNotEmpty()) { "Nao e possivel gerar grafico de barras de uma lista vazia." }
+
+        val items = sales
+            .groupBy { it.productCategory }
+            .map { (category, group) ->
+                BarChartItem(
+                    label = category,
+                    value = group.sumOf { it.totalSale }
+                )
+            }
+            .sortedByDescending { it.value }
+
+        return BarChartData(
+            title = "Volume de vendas por Product Category",
+            valueLabel = "Total_Sale",
+            categoryLabel = "Product Category",
+            items = items,
+            totalValue = items.sumOf { it.value }
+        )
+    }
+
     private fun frequencySection(
         title: String,
         headers: List<String>,
@@ -216,6 +305,60 @@ data class CrossTableData(
     val columnGroupHeader: String,
     val columnHeaders: List<String>,
     val rows: List<List<String>>
+)
+
+data class HistogramData(
+    val title: String,
+    val variableName: String,
+    val classCount: Int,
+    val classWidth: Int,
+    val sampleSize: Int,
+    val bins: List<HistogramBin>
+)
+
+data class HistogramBin(
+    val lowerBound: Int,
+    val upperBound: Int,
+    val frequency: Int
+) {
+    val label: String
+        get() = "$lowerBound a $upperBound"
+}
+
+data class BoxPlotData(
+    val title: String,
+    val variableName: String,
+    val categoryLabel: String,
+    val categories: List<BoxPlotCategory>,
+    val globalMin: Double,
+    val globalMax: Double
+)
+
+data class BoxPlotCategory(
+    val label: String,
+    val sampleSize: Int,
+    val min: Double,
+    val q1: Double,
+    val median: Double,
+    val q3: Double,
+    val max: Double,
+    val iqr: Double,
+    val lowerWhisker: Double,
+    val upperWhisker: Double,
+    val outliers: List<Double>
+)
+
+data class BarChartData(
+    val title: String,
+    val valueLabel: String,
+    val categoryLabel: String,
+    val items: List<BarChartItem>,
+    val totalValue: Double
+)
+
+data class BarChartItem(
+    val label: String,
+    val value: Double
 )
 
 private object PercentageFormatter {
@@ -366,6 +509,48 @@ private object DescriptiveStatsCalculator {
     private fun coefficientOfVariation(mean: Double, standardDeviation: Double): String {
         if (mean == 0.0) return "indefinido"
         return "%.2f%%".format((standardDeviation / kotlin.math.abs(mean)) * 100)
+    }
+}
+
+private fun buildBoxPlotCategory(label: String, values: List<Double>): BoxPlotCategory {
+    require(values.isNotEmpty()) { "Nao e possivel calcular boxplot de uma lista vazia." }
+
+    val sortedValues = values.sorted()
+    val medianValue = medianForBoxPlot(sortedValues)
+    val lowerHalf = sortedValues.take(sortedValues.size / 2)
+    val upperHalf = sortedValues.takeLast(sortedValues.size / 2)
+    val q1 = if (sortedValues.size == 1) sortedValues.first() else medianForBoxPlot(lowerHalf)
+    val q3 = if (sortedValues.size == 1) sortedValues.first() else medianForBoxPlot(upperHalf)
+    val iqr = q3 - q1
+    val lowerFence = q1 - (1.5 * iqr)
+    val upperFence = q3 + (1.5 * iqr)
+    val lowerWhisker = sortedValues.firstOrNull { it >= lowerFence } ?: sortedValues.first()
+    val upperWhisker = sortedValues.lastOrNull { it <= upperFence } ?: sortedValues.last()
+    val outliers = sortedValues.filter { it < lowerWhisker || it > upperWhisker }
+
+    return BoxPlotCategory(
+        label = label,
+        sampleSize = sortedValues.size,
+        min = sortedValues.first(),
+        q1 = q1,
+        median = medianValue,
+        q3 = q3,
+        max = sortedValues.last(),
+        iqr = iqr,
+        lowerWhisker = lowerWhisker,
+        upperWhisker = upperWhisker,
+        outliers = outliers
+    )
+}
+
+private fun medianForBoxPlot(values: List<Double>): Double {
+    if (values.isEmpty()) return 0.0
+
+    val middle = values.size / 2
+    return if (values.size % 2 == 0) {
+        (values[middle - 1] + values[middle]) / 2
+    } else {
+        values[middle]
     }
 }
 
