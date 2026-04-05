@@ -145,7 +145,7 @@ object SalesAnalytics {
         }
 
         return HistogramData(
-            title = "Histograma de Quantity",
+            title = "5.1 Histograma de Quantity",
             variableName = "Quantity",
             classCount = classCount,
             classWidth = classWidth,
@@ -170,7 +170,7 @@ object SalesAnalytics {
         } ?: 0.0
 
         return BoxPlotData(
-            title = "Boxplot de Quantity por Product Category",
+            title = "5.2 Boxplot de Quantity por Product Category",
             variableName = "Quantity",
             categoryLabel = "Product Category",
             categories = categories,
@@ -193,9 +193,99 @@ object SalesAnalytics {
             .sortedByDescending { it.value }
 
         return BarChartData(
-            title = "Volume de vendas por Product Category",
+            title = "5.3 Volume de vendas por Product Category",
             valueLabel = "Total_Sale",
             categoryLabel = "Product Category",
+            items = items,
+            totalValue = items.sumOf { it.value }
+        )
+    }
+
+    fun salesVolumeByContinent(sales: List<Sales>): BarChartData {
+        require(sales.isNotEmpty()) { "Nao e possivel gerar grafico de barras de uma lista vazia." }
+
+        val items = sales
+            .groupBy { it.continent }
+            .map { (continent, group) ->
+                BarChartItem(
+                    label = continent,
+                    value = group.sumOf { it.totalSale }
+                )
+            }
+            .sortedByDescending { it.value }
+
+        return BarChartData(
+            title = "5.4 Volume total de vendas por Continent",
+            valueLabel = "Total_Sale",
+            categoryLabel = "Continent",
+            items = items,
+            totalValue = items.sumOf { it.value }
+        )
+    }
+
+    fun topRevenueCountries(sales: List<Sales>, limit: Int = 10): BarChartData {
+        require(sales.isNotEmpty()) { "Nao e possivel gerar grafico de barras de uma lista vazia." }
+
+        val items = sales
+            .groupBy { it.country }
+            .map { (country, group) ->
+                BarChartItem(
+                    label = country,
+                    value = group.sumOf { it.totalSale }
+                )
+            }
+            .sortedByDescending { it.value }
+            .take(limit)
+
+        return BarChartData(
+            title = "5.5 Top 10 paises com maior faturamento",
+            valueLabel = "Total_Sale",
+            categoryLabel = "Country",
+            items = items,
+            totalValue = items.sumOf { it.value }
+        )
+    }
+
+    fun monthlySalesTrend(sales: List<Sales>): LineChartData {
+        require(sales.isNotEmpty()) { "Nao e possivel gerar grafico de linha de uma lista vazia." }
+
+        val items = sales
+            .filter { MonthFormatter.sortKey(it.month) in 1..12 }
+            .groupBy { it.month }
+            .toSortedMap(compareBy { MonthFormatter.sortKey(it) })
+            .map { (month, group) ->
+                LineChartItem(
+                    label = MonthFormatter.display(month),
+                    value = group.sumOf { it.totalSale }
+                )
+            }
+
+        return LineChartData(
+            title = "5.6 Evolucao das vendas por Month",
+            valueLabel = "Total_Sale",
+            categoryLabel = "Month",
+            items = items,
+            totalValue = items.sumOf { it.value }
+        )
+    }
+
+    fun continentShareChart(sales: List<Sales>): PieChartData {
+        require(sales.isNotEmpty()) { "Nao e possivel gerar grafico de setores de uma lista vazia." }
+
+        val items = sales
+            .groupBy { it.continent }
+            .map { (continent, group) ->
+                PieChartItem(
+                    label = continent,
+                    value = group.sumOf { it.totalSale }
+                )
+            }
+            .sortedByDescending { it.value }
+
+        return PieChartData(
+            title = "5.7 Grafico de Setores - Participacao percentual por Continent",
+            valueLabel = "Total_Sale",
+            categoryLabel = "Continent",
             items = items,
             totalValue = items.sumOf { it.value }
         )
@@ -357,6 +447,32 @@ data class BarChartData(
 )
 
 data class BarChartItem(
+    val label: String,
+    val value: Double
+)
+
+data class LineChartData(
+    val title: String,
+    val valueLabel: String,
+    val categoryLabel: String,
+    val items: List<LineChartItem>,
+    val totalValue: Double
+)
+
+data class LineChartItem(
+    val label: String,
+    val value: Double
+)
+
+data class PieChartData(
+    val title: String,
+    val valueLabel: String,
+    val categoryLabel: String,
+    val items: List<PieChartItem>,
+    val totalValue: Double
+)
+
+data class PieChartItem(
     val label: String,
     val value: Double
 )

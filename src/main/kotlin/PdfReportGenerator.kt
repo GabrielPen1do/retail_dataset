@@ -16,11 +16,15 @@ import com.lowagie.text.pdf.PdfTemplate
 import com.lowagie.text.pdf.PdfWriter
 import java.awt.BasicStroke
 import java.awt.Color
+import java.awt.GradientPaint
 import java.awt.Graphics2D
 import java.awt.RenderingHints
 import java.awt.image.BufferedImage
 import java.io.FileOutputStream
+import kotlin.math.cos
 import kotlin.math.ln
+import kotlin.math.roundToInt
+import kotlin.math.sin
 
 class PdfReportGenerator {
     fun generate(sales: List<Sales>, outputPath: String) {
@@ -80,12 +84,16 @@ class PdfReportGenerator {
         addSectionHeader(
             document = document,
             title = "5. GRAFICOS",
-            subtitle = "Visualizacao da distribuicao da variavel Quantity por meio de histograma",
+            subtitle = "Visualizacao da distribuicao de Quantity e do volume total de vendas",
             newPage = true
         )
         addHistogram(document, SalesAnalytics.quantityHistogram(sales))
         addBoxPlot(document, SalesAnalytics.quantityBoxPlotByCategory(sales))
         addBarChart(document, SalesAnalytics.salesVolumeByCategory(sales))
+        addBarChart(document, SalesAnalytics.salesVolumeByContinent(sales))
+        addBarChart(document, SalesAnalytics.topRevenueCountries(sales))
+        addLineChart(document, SalesAnalytics.monthlySalesTrend(sales))
+        addPieChart(document, SalesAnalytics.continentShareChart(sales))
 
         document.close()
     }
@@ -379,7 +387,7 @@ class PdfReportGenerator {
         document.add(title)
 
         val description = Paragraph(
-            "Comparacao do volume de vendas entre as categorias de produto, medido pela soma de ${barChart.valueLabel}.",
+            "Comparacao do volume de vendas entre os grupos de ${barChart.categoryLabel}, medido pela soma de ${barChart.valueLabel}.",
             Font(Font.HELVETICA, 10f, Font.NORMAL, Color.DARK_GRAY)
         )
         description.alignment = Element.ALIGN_LEFT
@@ -387,7 +395,7 @@ class PdfReportGenerator {
         document.add(description)
 
         val note = Paragraph(
-            "Eixo X: Product Category. Eixo Y: soma de Total_Sale. As barras estao ordenadas do maior para o menor faturamento para facilitar a comparacao.",
+            "Eixo X: ${barChart.categoryLabel}. Eixo Y: soma de ${barChart.valueLabel}. As barras estao ordenadas do maior para o menor faturamento para facilitar a comparacao.",
             Font(Font.HELVETICA, 9f, Font.ITALIC, Color(90, 90, 90))
         )
         note.alignment = Element.ALIGN_LEFT
@@ -403,6 +411,90 @@ class PdfReportGenerator {
         document.add(summary)
 
         val chartImage = PdfImage.getInstance(buildBarChartImage(barChart), null)
+        chartImage.alignment = Element.ALIGN_CENTER
+        chartImage.scaleToFit(760f, 420f)
+        document.add(chartImage)
+        document.add(Paragraph(" "))
+        document.setPageSize(PageSize.A4)
+    }
+
+    private fun addLineChart(document: Document, lineChart: LineChartData) {
+        document.setPageSize(PageSize.A4.rotate())
+        document.newPage()
+
+        val title = Paragraph(lineChart.title, Font(Font.HELVETICA, 13f, Font.BOLD, Color(35, 64, 99)))
+        title.alignment = Element.ALIGN_LEFT
+        title.spacingBefore = 6f
+        title.spacingAfter = 4f
+        document.add(title)
+
+        val description = Paragraph(
+            "Evolucao das vendas ao longo dos meses, medida pela soma de ${lineChart.valueLabel}.",
+            Font(Font.HELVETICA, 10f, Font.NORMAL, Color.DARK_GRAY)
+        )
+        description.alignment = Element.ALIGN_LEFT
+        description.spacingAfter = 6f
+        document.add(description)
+
+        val note = Paragraph(
+            "Eixo X: ${lineChart.categoryLabel}. Eixo Y: ${lineChart.valueLabel} agregado. A linha conecta os totais mensais para facilitar a comparacao da tendencia das vendas ao longo do tempo.",
+            Font(Font.HELVETICA, 9f, Font.ITALIC, Color(90, 90, 90))
+        )
+        note.alignment = Element.ALIGN_LEFT
+        note.spacingAfter = 6f
+        document.add(note)
+
+        val summary = Paragraph(
+            lineChartSummary(lineChart),
+            Font(Font.HELVETICA, 9f, Font.NORMAL, Color(70, 70, 70))
+        )
+        summary.alignment = Element.ALIGN_LEFT
+        summary.spacingAfter = 10f
+        document.add(summary)
+
+        val chartImage = PdfImage.getInstance(buildLineChartImage(lineChart), null)
+        chartImage.alignment = Element.ALIGN_CENTER
+        chartImage.scaleToFit(760f, 420f)
+        document.add(chartImage)
+        document.add(Paragraph(" "))
+        document.setPageSize(PageSize.A4)
+    }
+
+    private fun addPieChart(document: Document, pieChart: PieChartData) {
+        document.setPageSize(PageSize.A4.rotate())
+        document.newPage()
+
+        val title = Paragraph(pieChart.title, Font(Font.HELVETICA, 13f, Font.BOLD, Color(35, 64, 99)))
+        title.alignment = Element.ALIGN_LEFT
+        title.spacingBefore = 6f
+        title.spacingAfter = 4f
+        document.add(title)
+
+        val description = Paragraph(
+            "Participacao percentual do faturamento total por continente, calculada pela soma de ${pieChart.valueLabel}.",
+            Font(Font.HELVETICA, 10f, Font.NORMAL, Color.DARK_GRAY)
+        )
+        description.alignment = Element.ALIGN_LEFT
+        description.spacingAfter = 6f
+        document.add(description)
+
+        val note = Paragraph(
+            "Cada setor representa a parcela de ${pieChart.valueLabel} de um continente sobre o total. Os rotulos externos mostram valor agregado e percentual.",
+            Font(Font.HELVETICA, 9f, Font.ITALIC, Color(90, 90, 90))
+        )
+        note.alignment = Element.ALIGN_LEFT
+        note.spacingAfter = 6f
+        document.add(note)
+
+        val summary = Paragraph(
+            pieChartSummary(pieChart),
+            Font(Font.HELVETICA, 9f, Font.NORMAL, Color(70, 70, 70))
+        )
+        summary.alignment = Element.ALIGN_LEFT
+        summary.spacingAfter = 10f
+        document.add(summary)
+
+        val chartImage = PdfImage.getInstance(buildPieChartImage(pieChart), null)
         chartImage.alignment = Element.ALIGN_CENTER
         chartImage.scaleToFit(760f, 420f)
         document.add(chartImage)
@@ -646,8 +738,10 @@ class PdfReportGenerator {
         val axisFont = java.awt.Font("SansSerif", java.awt.Font.BOLD, 11 * scale)
         val valueFont = java.awt.Font("SansSerif", java.awt.Font.BOLD, 9 * scale)
         val maxValue = barChart.items.maxOfOrNull { it.value }?.coerceAtLeast(1.0) ?: 1.0
-        val plotMaxValue = (maxValue * 1.12).coerceAtLeast(1.0)
-        val yTicks = buildMoneyTicks(maxValue)
+        val axisStep = chooseMoneyTickStep(maxValue)
+        val axisMaxValue = kotlin.math.ceil(maxValue / axisStep) * axisStep
+        val plotMaxValue = (axisMaxValue * 1.04).coerceAtLeast(1.0)
+        val yTicks = buildMoneyTicks(axisMaxValue, axisStep)
 
         fun yFor(value: Double): Int {
             val normalized = (value / plotMaxValue).coerceIn(0.0, 1.0)
@@ -724,6 +818,411 @@ class PdfReportGenerator {
         return image
     }
 
+    private fun buildLineChartImage(lineChart: LineChartData): BufferedImage {
+        val scale = 4
+        val width = 1040 * scale
+        val height = 560 * scale
+        val marginLeft = 150 * scale
+        val marginRight = 60 * scale
+        val marginTop = 50 * scale
+        val marginBottom = 150 * scale
+        val plotWidth = width - marginLeft - marginRight
+        val plotHeight = height - marginTop - marginBottom
+        val image = BufferedImage(width, height, BufferedImage.TYPE_INT_RGB)
+        val graphics = image.createGraphics()
+
+        graphics.color = Color.WHITE
+        graphics.fillRect(0, 0, width, height)
+        applyQualityRenderingHints(graphics)
+
+        val axisColor = Color(80, 80, 80)
+        val gridColor = Color(230, 234, 240)
+        val lineColor = Color(57, 88, 128)
+        val pointColor = Color(201, 72, 52)
+        val fillColor = Color(57, 88, 128, 28)
+        val labelFont = java.awt.Font("SansSerif", java.awt.Font.PLAIN, 10 * scale)
+        val axisFont = java.awt.Font("SansSerif", java.awt.Font.BOLD, 11 * scale)
+        val valueFont = java.awt.Font("SansSerif", java.awt.Font.BOLD, 9 * scale)
+        val maxValue = lineChart.items.maxOfOrNull { it.value }?.coerceAtLeast(1.0) ?: 1.0
+        val axisStep = chooseMoneyTickStep(maxValue)
+        val axisMaxValue = kotlin.math.ceil(maxValue / axisStep) * axisStep
+        val plotMaxValue = (axisMaxValue * 1.04).coerceAtLeast(1.0)
+        val yTicks = buildMoneyTicks(axisMaxValue, axisStep)
+
+        fun yFor(value: Double): Int {
+            val normalized = (value / plotMaxValue).coerceIn(0.0, 1.0)
+            return marginTop + plotHeight - (normalized * plotHeight).toInt()
+        }
+
+        graphics.color = axisColor
+        graphics.stroke = BasicStroke(1.5f * scale)
+        graphics.drawLine(marginLeft, marginTop + plotHeight, marginLeft + plotWidth, marginTop + plotHeight)
+        graphics.drawLine(marginLeft, marginTop, marginLeft, marginTop + plotHeight)
+
+        graphics.font = labelFont
+        yTicks.forEach { value ->
+            val y = yFor(value)
+            graphics.color = gridColor
+            graphics.drawLine(marginLeft, y, marginLeft + plotWidth, y)
+
+            graphics.color = axisColor
+            val label = formatCompactMoney(value)
+            val labelWidth = graphics.fontMetrics.stringWidth(label)
+            graphics.drawString(label, marginLeft - labelWidth - (12 * scale), y + (4 * scale))
+        }
+
+        val itemCount = lineChart.items.size.coerceAtLeast(2)
+        val xStep = if (lineChart.items.size <= 1) 0.0 else plotWidth.toDouble() / (lineChart.items.size - 1)
+        val points = lineChart.items.mapIndexed { index, item ->
+            val x = (marginLeft + index * xStep).toInt()
+            val y = yFor(item.value)
+            Triple(x, y, item)
+        }
+
+        if (points.size > 1) {
+            val xPoints = points.map { it.first }.toIntArray()
+            val yPoints = points.map { it.second }.toIntArray() + intArrayOf(marginTop + plotHeight, marginTop + plotHeight)
+            val filledXPoints = xPoints + intArrayOf(points.last().first, points.first().first)
+            graphics.color = fillColor
+            graphics.fillPolygon(filledXPoints, yPoints, filledXPoints.size)
+        }
+
+        graphics.color = lineColor
+        graphics.stroke = BasicStroke(2.4f * scale, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND)
+        points.zipWithNext { current, next ->
+            graphics.drawLine(current.first, current.second, next.first, next.second)
+        }
+
+        points.forEachIndexed { index, (x, y, item) ->
+            graphics.color = pointColor
+            graphics.fillOval(x - (6 * scale), y - (6 * scale), 12 * scale, 12 * scale)
+            graphics.color = lineColor
+            graphics.drawOval(x - (6 * scale), y - (6 * scale), 12 * scale, 12 * scale)
+
+            graphics.font = valueFont
+            graphics.color = lineColor
+            val valueLabel = formatCompactMoney(item.value)
+            val valueWidth = graphics.fontMetrics.stringWidth(valueLabel)
+            val verticalOffset = when {
+                index == 0 || index == points.lastIndex -> 38 * scale
+                index == points.lastIndex - 1 -> 32 * scale
+                index % 2 == 0 -> 18 * scale
+                else -> 30 * scale
+            }
+            val baseline = (y - verticalOffset).coerceAtLeast(marginTop + (28 * scale))
+            val labelX = when (index) {
+                0 -> x + (10 * scale)
+                points.lastIndex - 1 -> x - valueWidth / 2 + (6 * scale)
+                points.lastIndex -> x - ((valueWidth * 2) / 3)
+                else -> x - valueWidth / 2
+            }
+            graphics.drawString(valueLabel, labelX, baseline)
+
+            graphics.font = labelFont
+            graphics.color = axisColor
+            val labelWidth = graphics.fontMetrics.stringWidth(item.label)
+            graphics.drawString(item.label, x - labelWidth / 2, marginTop + plotHeight + (32 * scale))
+        }
+
+        drawVerticalAxisLabel(
+            graphics = graphics,
+            text = "Soma de ${lineChart.valueLabel}",
+            x = 36 * scale,
+            centerY = marginTop + plotHeight / 2,
+            font = axisFont,
+            color = axisColor
+        )
+        graphics.color = axisColor
+        graphics.font = axisFont
+        val xLabelWidth = graphics.fontMetrics.stringWidth(lineChart.categoryLabel)
+        graphics.drawString(
+            lineChart.categoryLabel,
+            marginLeft + (plotWidth - xLabelWidth) / 2,
+            height - (24 * scale)
+        )
+
+        graphics.dispose()
+        return image
+    }
+
+    private fun buildPieChartImage(pieChart: PieChartData): BufferedImage {
+        val scale = 4
+        val width = 1040 * scale
+        val height = 560 * scale
+        val image = BufferedImage(width, height, BufferedImage.TYPE_INT_RGB)
+        val graphics = image.createGraphics()
+
+        graphics.color = Color.WHITE
+        graphics.fillRect(0, 0, width, height)
+        applyQualityRenderingHints(graphics)
+
+        val frameX = 36 * scale
+        val frameY = 28 * scale
+        val frameWidth = 968 * scale
+        val frameHeight = 476 * scale
+        val pieCenterX = 345 * scale
+        val pieCenterY = 218 * scale
+        val pieWidth = 388 * scale
+        val pieHeight = 152 * scale
+        val pieDepth = 30 * scale
+        val panelX = 648 * scale
+        val panelY = 112 * scale
+        val panelWidth = 282 * scale
+        val panelHeight = 250 * scale
+        val legendX = 66 * scale
+        val legendY = 388 * scale
+        val legendWidth = 860 * scale
+        val legendHeight = 76 * scale
+
+        val sliceColors = listOf(
+            Color(76, 112, 156),
+            Color(201, 72, 52),
+            Color(126, 164, 86),
+            Color(134, 91, 176),
+            Color(88, 154, 186),
+            Color(229, 170, 56)
+        )
+
+        graphics.paint = GradientPaint(
+            0f,
+            0f,
+            Color(253, 253, 253),
+            0f,
+            height.toFloat(),
+            Color(241, 241, 241)
+        )
+        graphics.fillRect(0, 0, width, height)
+
+        graphics.color = Color(188, 201, 218)
+        graphics.stroke = BasicStroke(1.2f * scale)
+        graphics.drawRect(frameX, frameY, frameWidth, frameHeight)
+
+        val startAngles = mutableListOf<Double>()
+        val arcAngles = mutableListOf<Double>()
+        var cumulativeAngle = 0.0
+        pieChart.items.forEach { item ->
+            startAngles += cumulativeAngle
+            val angle = if (pieChart.totalValue == 0.0) 0.0 else (item.value / pieChart.totalValue) * 360.0
+            arcAngles += angle
+            cumulativeAngle += angle
+        }
+
+        for (layer in pieDepth downTo 1) {
+            pieChart.items.forEachIndexed { index, _ ->
+                val startAngle = startAngles[index]
+                val arcAngle = arcAngles[index]
+                if (arcAngle <= 0.0) return@forEachIndexed
+
+                graphics.color = darken(sliceColors[index % sliceColors.size], 0.34)
+                graphics.fillArc(
+                    pieCenterX - pieWidth / 2,
+                    pieCenterY - pieHeight / 2 + layer,
+                    pieWidth,
+                    pieHeight,
+                    startAngle.roundToInt(),
+                    arcAngle.roundToInt()
+                )
+            }
+        }
+
+        pieChart.items.forEachIndexed { index, _ ->
+            val startAngle = startAngles[index]
+            val arcAngle = arcAngles[index]
+            if (arcAngle <= 0.0) return@forEachIndexed
+
+            graphics.color = sliceColors[index % sliceColors.size]
+            graphics.fillArc(
+                pieCenterX - pieWidth / 2,
+                pieCenterY - pieHeight / 2,
+                pieWidth,
+                pieHeight,
+                startAngle.roundToInt(),
+                arcAngle.roundToInt()
+            )
+
+            graphics.color = Color(76, 112, 156)
+            graphics.stroke = BasicStroke(1.4f * scale)
+            graphics.drawArc(
+                pieCenterX - pieWidth / 2,
+                pieCenterY - pieHeight / 2,
+                pieWidth,
+                pieHeight,
+                startAngle.roundToInt(),
+                arcAngle.roundToInt()
+            )
+        }
+
+        val valueFont = java.awt.Font("SansSerif", java.awt.Font.BOLD, 14 * scale)
+        val percentFont = java.awt.Font("SansSerif", java.awt.Font.BOLD, 12 * scale)
+        val legendFont = java.awt.Font("SansSerif", java.awt.Font.PLAIN, 11 * scale)
+        val panelTitleFont = java.awt.Font("SansSerif", java.awt.Font.BOLD, 12 * scale)
+        val panelLabelFont = java.awt.Font("SansSerif", java.awt.Font.BOLD, 11 * scale)
+        val panelValueFont = java.awt.Font("SansSerif", java.awt.Font.PLAIN, 10 * scale)
+
+        data class PieLabel(
+            val index: Int,
+            val item: PieChartItem,
+            val anchorX: Int,
+            val anchorY: Int,
+            val side: Int,
+            val naturalY: Int
+        )
+
+        val rawLabels = pieChart.items.mapIndexedNotNull { index, item ->
+            val angle = arcAngles[index]
+            if (angle <= 0.0) return@mapIndexedNotNull null
+
+            val percentage = if (pieChart.totalValue == 0.0) 0.0 else (item.value / pieChart.totalValue) * 100
+            if (index != 0 && percentage < 4.0) return@mapIndexedNotNull null
+
+            val midAngleDegrees = startAngles[index] + (angle / 2.0)
+            val radians = Math.toRadians(-midAngleDegrees)
+            val anchorX = (pieCenterX + cos(radians) * (pieWidth * 0.53)).roundToInt()
+            val anchorY = (pieCenterY + sin(radians) * (pieHeight * 0.70)).roundToInt()
+            val side = if (cos(radians) >= 0) 1 else -1
+            val naturalY = (pieCenterY + sin(radians) * (pieHeight * 0.98)).roundToInt()
+
+            PieLabel(
+                index = index,
+                item = item,
+                anchorX = anchorX,
+                anchorY = anchorY,
+                side = side,
+                naturalY = naturalY
+            )
+        }
+
+        val minSpacing = 34 * scale
+        val topBound = frameY + (88 * scale)
+        val bottomBound = legendY - (42 * scale)
+
+        fun layoutLabels(labels: List<PieLabel>): List<Pair<PieLabel, Int>> {
+            if (labels.isEmpty()) return emptyList()
+
+            val sorted = labels.sortedBy { it.naturalY }
+            val adjusted = MutableList(sorted.size) { 0 }
+            sorted.forEachIndexed { i, label ->
+                adjusted[i] = if (i == 0) {
+                    label.naturalY.coerceAtLeast(topBound)
+                } else {
+                    maxOf(label.naturalY, adjusted[i - 1] + minSpacing)
+                }
+            }
+
+            if (adjusted.last() > bottomBound) {
+                adjusted[adjusted.lastIndex] = bottomBound
+                for (i in adjusted.lastIndex - 1 downTo 0) {
+                    adjusted[i] = minOf(adjusted[i], adjusted[i + 1] - minSpacing)
+                }
+            }
+
+            if (adjusted.first() < topBound) {
+                adjusted[0] = topBound
+                for (i in 1 until adjusted.size) {
+                    adjusted[i] = maxOf(adjusted[i], adjusted[i - 1] + minSpacing)
+                }
+            }
+
+            return sorted.zip(adjusted)
+        }
+
+        val leftLabels = layoutLabels(rawLabels.filter { it.side < 0 })
+        val rightLabels = layoutLabels(rawLabels.filter { it.side > 0 })
+
+        fun drawLabels(placedLabels: List<Pair<PieLabel, Int>>, isRightSide: Boolean) {
+            placedLabels.forEach { (label, targetY) ->
+                val elbowX = if (isRightSide) pieCenterX + (pieWidth / 2) + (26 * scale) else pieCenterX - (pieWidth / 2) - (26 * scale)
+                val baseTextX = if (isRightSide) elbowX + (14 * scale) else elbowX - (134 * scale)
+                val minLeftTextX = frameX + (24 * scale)
+                val textX = if (isRightSide) baseTextX else maxOf(baseTextX, minLeftTextX)
+                val lineStopX = if (isRightSide) textX - (10 * scale) else textX + (116 * scale)
+
+                graphics.color = Color(110, 110, 110)
+                graphics.drawLine(label.anchorX, label.anchorY, elbowX, targetY)
+                graphics.drawLine(elbowX, targetY, lineStopX, targetY)
+
+                val percentage = if (pieChart.totalValue == 0.0) 0.0 else (label.item.value / pieChart.totalValue) * 100
+                val valueLabel = formatPieValue(label.item.value)
+                val percentLabel = "(${String.format("%.1f", percentage)}%)"
+
+                graphics.color = Color.BLACK
+                graphics.font = valueFont
+                graphics.drawString(valueLabel, textX, targetY - (8 * scale))
+                graphics.font = percentFont
+                graphics.drawString(percentLabel, textX, targetY + (16 * scale))
+            }
+        }
+
+        drawLabels(leftLabels, isRightSide = false)
+        drawLabels(rightLabels, isRightSide = true)
+
+        graphics.color = Color(245, 248, 252)
+        graphics.fillRect(panelX, panelY, panelWidth, panelHeight)
+        graphics.color = Color(188, 201, 218)
+        graphics.drawRect(panelX, panelY, panelWidth, panelHeight)
+
+        graphics.color = Color(230, 237, 246)
+        graphics.fillRect(panelX, panelY, panelWidth, 34 * scale)
+
+        graphics.color = Color(35, 64, 99)
+        graphics.font = panelTitleFont
+        graphics.drawString("Participacao por continente", panelX + (18 * scale), panelY + (26 * scale))
+
+        pieChart.items.forEachIndexed { index, item ->
+            val rowY = panelY + (54 * scale) + index * (32 * scale)
+            val percentage = if (pieChart.totalValue == 0.0) 0.0 else (item.value / pieChart.totalValue) * 100
+            val swatchX = panelX + (18 * scale)
+
+            graphics.color = sliceColors[index % sliceColors.size]
+            graphics.fillRect(swatchX, rowY - (10 * scale), 12 * scale, 12 * scale)
+            graphics.color = Color(60, 60, 60)
+            graphics.drawRect(swatchX, rowY - (10 * scale), 12 * scale, 12 * scale)
+
+            graphics.font = panelLabelFont
+            graphics.drawString(item.label, swatchX + (18 * scale), rowY)
+
+            graphics.font = panelValueFont
+            val detail = "${String.format("%.1f", percentage)}%  |  ${formatPieValue(item.value)}"
+            graphics.drawString(detail, panelX + (150 * scale), rowY)
+        }
+
+        graphics.color = Color(245, 248, 252)
+        graphics.fillRect(legendX, legendY, legendWidth, legendHeight)
+        graphics.color = Color(188, 201, 218)
+        graphics.drawRect(legendX, legendY, legendWidth, legendHeight)
+        graphics.font = legendFont
+
+        val legendStartY = legendY + (26 * scale)
+        pieChart.items.forEachIndexed { index, item ->
+            val column = index / 2
+            val row = index % 2
+            val rowY = legendStartY + row * (24 * scale)
+            val cellX = legendX + (54 * scale) + column * (250 * scale)
+
+            graphics.color = sliceColors[index % sliceColors.size]
+            graphics.fillRect(cellX, rowY - (10 * scale), 12 * scale, 12 * scale)
+            graphics.color = Color(60, 60, 60)
+            graphics.drawRect(cellX, rowY - (10 * scale), 12 * scale, 12 * scale)
+            graphics.drawString(item.label, cellX + (18 * scale), rowY)
+        }
+
+        val highestShare = pieChart.items.firstOrNull()?.let { item ->
+            if (pieChart.totalValue == 0.0) 0.0 else (item.value / pieChart.totalValue) * 100
+        } ?: 0.0
+        if (highestShare >= 90.0) {
+            graphics.color = Color(85, 98, 117)
+            graphics.font = java.awt.Font("SansSerif", java.awt.Font.ITALIC, 9 * scale)
+            graphics.drawString(
+                "Observacao: fatias abaixo de 1% podem ficar quase imperceptiveis na pizza; use o painel lateral para comparacao detalhada.",
+                frameX + (26 * scale),
+                frameY + frameHeight - (14 * scale)
+            )
+        }
+
+        graphics.dispose()
+        return image
+    }
+
     private fun boxPlotSummary(boxPlot: BoxPlotData): String {
         val highestMedian = boxPlot.categories.maxByOrNull { it.median }
         val largestIqr = boxPlot.categories.maxByOrNull { it.iqr }
@@ -750,10 +1249,51 @@ class PdfReportGenerator {
 
         val parts = mutableListOf<String>()
         topCategory?.let {
-            parts += "Maior faturamento em ${it.label} (${String.format("%.2f", it.value)}; ${String.format("%.2f", topShare)}% do total)"
+            parts += "Maior faturamento em ${it.label} (${String.format("%.2f", it.value)}; ${String.format("%.2f", topShare)}% do total exibido)"
         }
         bottomCategory?.takeIf { it.label != topCategory?.label }?.let {
             parts += "menor faturamento em ${it.label} (${String.format("%.2f", it.value)})"
+        }
+
+        return parts.joinToString(". ", postfix = ".")
+    }
+
+    private fun lineChartSummary(lineChart: LineChartData): String {
+        val highest = lineChart.items.maxByOrNull { it.value }
+        val lowest = lineChart.items.minByOrNull { it.value }
+        val first = lineChart.items.firstOrNull()
+        val last = lineChart.items.lastOrNull()
+
+        val parts = mutableListOf<String>()
+        highest?.let {
+            parts += "Pico de faturamento em ${it.label} (${String.format("%.2f", it.value)})"
+        }
+        lowest?.takeIf { it.label != highest?.label }?.let {
+            parts += "menor faturamento em ${it.label} (${String.format("%.2f", it.value)})"
+        }
+        if (first != null && last != null && first.label != last.label) {
+            val change = last.value - first.value
+            val direction = if (change >= 0) "crescimento" else "queda"
+            val percentage = if (first.value == 0.0) 0.0 else (kotlin.math.abs(change) / first.value) * 100
+            val directionLabel = direction.replaceFirstChar { it.uppercase() }
+            parts += "$directionLabel de ${String.format("%.2f", percentage)}% entre ${first.label} e ${last.label}"
+        }
+
+        return parts.joinToString(". ", postfix = ".")
+    }
+
+    private fun pieChartSummary(pieChart: PieChartData): String {
+        val highest = pieChart.items.maxByOrNull { it.value }
+        val lowest = pieChart.items.minByOrNull { it.value }
+
+        val parts = mutableListOf<String>()
+        highest?.let {
+            val share = if (pieChart.totalValue == 0.0) 0.0 else (it.value / pieChart.totalValue) * 100
+            parts += "Maior participacao em ${it.label} (${String.format("%.2f", it.value)}; ${String.format("%.2f", share)}% do total)"
+        }
+        lowest?.takeIf { it.label != highest?.label }?.let {
+            val share = if (pieChart.totalValue == 0.0) 0.0 else (it.value / pieChart.totalValue) * 100
+            parts += "menor participacao em ${it.label} (${String.format("%.2f", it.value)}; ${String.format("%.2f", share)}%)"
         }
 
         return parts.joinToString(". ", postfix = ".")
@@ -786,27 +1326,30 @@ class PdfReportGenerator {
         return ticks.filter { it <= maxValue }.sorted().distinct()
     }
 
-    private fun buildMoneyTicks(maxValue: Double): List<Double> {
-        if (maxValue <= 0.0) return listOf(0.0, 1.0)
+    private fun buildMoneyTicks(axisMaxValue: Double, step: Double): List<Double> {
+        if (axisMaxValue <= 0.0 || step <= 0.0) return listOf(0.0, 1.0)
+
+        val ticks = mutableListOf<Double>()
+        var current = 0.0
+        while (current <= axisMaxValue + (step * 0.001)) {
+            ticks += current
+            current += step
+        }
+        return ticks.distinct().sorted()
+    }
+
+    private fun chooseMoneyTickStep(maxValue: Double): Double {
+        if (maxValue <= 0.0) return 1.0
 
         val roughStep = maxValue / 5.0
         val magnitude = Math.pow(10.0, kotlin.math.floor(kotlin.math.log10(roughStep)))
         val normalized = roughStep / magnitude
-        val step = when {
+        return when {
             normalized <= 1.0 -> 1.0 * magnitude
             normalized <= 2.0 -> 2.0 * magnitude
             normalized <= 5.0 -> 5.0 * magnitude
             else -> 10.0 * magnitude
         }
-
-        val ticks = mutableListOf(0.0)
-        var current = step
-        while (current < maxValue) {
-            ticks += current
-            current += step
-        }
-        ticks += maxValue
-        return ticks.distinct().sorted()
     }
 
     private fun histogramSummary(histogram: HistogramData): String {
@@ -862,6 +1405,20 @@ class PdfReportGenerator {
             value >= 1_000 -> String.format("%.0fk", value / 1_000.0)
             else -> String.format("%.0f", value)
         }
+
+    private fun darken(color: Color, factor: Double): Color {
+        val clampedFactor = factor.coerceIn(0.0, 1.0)
+        return Color(
+            (color.red * (1 - clampedFactor)).roundToInt().coerceIn(0, 255),
+            (color.green * (1 - clampedFactor)).roundToInt().coerceIn(0, 255),
+            (color.blue * (1 - clampedFactor)).roundToInt().coerceIn(0, 255)
+        )
+    }
+
+    private fun formatPieValue(value: Double): String {
+        val rounded = value.roundToInt()
+        return "%,d".format(rounded).replace(',', '.')
+    }
 
     private fun drawVerticalAxisLabel(
         graphics: Graphics2D,
