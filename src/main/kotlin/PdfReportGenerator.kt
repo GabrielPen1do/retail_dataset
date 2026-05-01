@@ -35,28 +35,32 @@ class PdfReportGenerator {
 
         addSectionHeader(
             document = document,
+            writer = writer,
             title = "TABELAS DE FREQUENCIA",
             subtitle = "Distribuicoes, proporcoes e faturamento consolidado"
         )
-        addTable(document, SalesAnalytics.continentFrequency(sales))
-        addTable(document, SalesAnalytics.categoryFrequency(sales))
-        addTable(document, SalesAnalytics.monthlyRevenue(sales))
-        addTable(document, SalesAnalytics.topCountries(sales))
+        addTable(document, writer, SalesAnalytics.continentFrequency(sales))
+        addTable(document, writer, SalesAnalytics.categoryFrequency(sales))
+        addTable(document, writer, SalesAnalytics.monthlyRevenue(sales))
+        addTable(document, writer, SalesAnalytics.topCountries(sales))
 
         addSectionHeader(
             document = document,
+            writer = writer,
             title = "TABELAS CRUZADAS",
             subtitle = "Frequencias absolutas entre categorias, continentes e meses",
             newPage = true
         )
         addCrossTable(
             document = document,
+            writer = writer,
             titleText = "Tabela Cruzada: Product Category x Continent",
             crossTable = SalesAnalytics.categoryByContinent(sales)
         )
 
         addCrossTable(
             document = document,
+            writer = writer,
             titleText = "Tabela Cruzada: Continent x Month",
             crossTable = SalesAnalytics.continentByMonth(sales),
             compact = true,
@@ -65,6 +69,7 @@ class PdfReportGenerator {
 
         addCrossTable(
             document = document,
+            writer = writer,
             titleText = "Tabela Cruzada: Product Category x Month",
             crossTable = SalesAnalytics.categoryByMonth(sales),
             compact = true,
@@ -73,39 +78,42 @@ class PdfReportGenerator {
 
         addSectionHeader(
             document = document,
+            writer = writer,
             title = "MEDIDAS DESCRITIVAS",
             subtitle = "Resumo estatistico geral e estratificado de Quantity, UnitPrice e Total_Sale",
             newPage = true
         )
         SalesAnalytics.descriptiveStatisticSections(sales).forEach { section ->
-            addTable(document, section)
+            addTable(document, writer, section)
         }
 
         addSectionHeader(
             document = document,
+            writer = writer,
             title = "5. GRAFICOS",
             subtitle = "Visualizacao da distribuicao de Quantity e do volume total de vendas",
             newPage = true
         )
         addHistogram(document, SalesAnalytics.quantityHistogram(sales))
-        addBoxPlot(document, SalesAnalytics.quantityBoxPlotByCategory(sales))
-        addBarChart(document, SalesAnalytics.salesVolumeByCategory(sales))
-        addBarChart(document, SalesAnalytics.salesVolumeByContinent(sales))
-        addBarChart(document, SalesAnalytics.topRevenueCountries(sales))
-        addLineChart(document, SalesAnalytics.monthlySalesTrend(sales))
-        addPieChart(document, SalesAnalytics.continentShareChart(sales))
+        addBoxPlot(document, writer, SalesAnalytics.quantityBoxPlotByCategory(sales))
+        addBarChart(document, writer, SalesAnalytics.salesVolumeByCategory(sales))
+        addBarChart(document, writer, SalesAnalytics.salesVolumeByContinent(sales))
+        addBarChart(document, writer, SalesAnalytics.topRevenueCountries(sales))
+        addLineChart(document, writer, SalesAnalytics.monthlySalesTrend(sales))
+        addPieChart(document, writer, SalesAnalytics.continentShareChart(sales))
 
         document.close()
     }
 
     private fun addSectionHeader(
         document: Document,
+        writer: PdfWriter,
         title: String,
         subtitle: String,
         newPage: Boolean = false
     ) {
         if (newPage) {
-            document.newPage()
+            startPage(document, writer)
         }
 
         val wrapper = PdfPTable(1)
@@ -131,10 +139,9 @@ class PdfReportGenerator {
         document.add(Paragraph(" "))
     }
 
-    private fun addTable(document: Document, section: TableSection) {
+    private fun addTable(document: Document, writer: PdfWriter, section: TableSection) {
         if (section.useLandscapePage) {
-            document.setPageSize(PageSize.A4.rotate())
-            document.newPage()
+            startPage(document, writer, PageSize.A4.rotate())
         }
 
         val title = Paragraph(section.title, Font(Font.HELVETICA, 13f, Font.BOLD, Color(35, 64, 99)))
@@ -189,14 +196,14 @@ class PdfReportGenerator {
 
     private fun addCrossTable(
         document: Document,
+        writer: PdfWriter,
         titleText: String,
         crossTable: CrossTableData,
         compact: Boolean = false,
         useLandscapePage: Boolean = false
     ) {
         if (useLandscapePage) {
-            document.setPageSize(PageSize.A4.rotate())
-            document.newPage()
+            startPage(document, writer, PageSize.A4.rotate())
         }
 
         val title = Paragraph(titleText, Font(Font.HELVETICA, 13f, Font.BOLD, Color(35, 64, 99)))
@@ -235,6 +242,13 @@ class PdfReportGenerator {
 
         if (useLandscapePage) {
             document.setPageSize(PageSize.A4)
+        }
+    }
+
+    private fun startPage(document: Document, writer: PdfWriter, pageSize: Rectangle? = null) {
+        pageSize?.let(document::setPageSize)
+        if (!writer.isPageEmpty) {
+            document.newPage()
         }
     }
 
@@ -331,12 +345,10 @@ class PdfReportGenerator {
         chartImage.alignment = Element.ALIGN_CENTER
         chartImage.scaleToFit(520f, 340f)
         document.add(chartImage)
-        document.add(Paragraph(" "))
     }
 
-    private fun addBoxPlot(document: Document, boxPlot: BoxPlotData) {
-        document.setPageSize(PageSize.A4.rotate())
-        document.newPage()
+    private fun addBoxPlot(document: Document, writer: PdfWriter, boxPlot: BoxPlotData) {
+        startPage(document, writer, PageSize.A4.rotate())
 
         val title = Paragraph(boxPlot.title, Font(Font.HELVETICA, 13f, Font.BOLD, Color(35, 64, 99)))
         title.alignment = Element.ALIGN_LEFT
@@ -372,13 +384,11 @@ class PdfReportGenerator {
         chartImage.alignment = Element.ALIGN_CENTER
         chartImage.scaleToFit(760f, 420f)
         document.add(chartImage)
-        document.add(Paragraph(" "))
         document.setPageSize(PageSize.A4)
     }
 
-    private fun addBarChart(document: Document, barChart: BarChartData) {
-        document.setPageSize(PageSize.A4.rotate())
-        document.newPage()
+    private fun addBarChart(document: Document, writer: PdfWriter, barChart: BarChartData) {
+        startPage(document, writer, PageSize.A4.rotate())
 
         val title = Paragraph(barChart.title, Font(Font.HELVETICA, 13f, Font.BOLD, Color(35, 64, 99)))
         title.alignment = Element.ALIGN_LEFT
@@ -414,13 +424,11 @@ class PdfReportGenerator {
         chartImage.alignment = Element.ALIGN_CENTER
         chartImage.scaleToFit(760f, 420f)
         document.add(chartImage)
-        document.add(Paragraph(" "))
         document.setPageSize(PageSize.A4)
     }
 
-    private fun addLineChart(document: Document, lineChart: LineChartData) {
-        document.setPageSize(PageSize.A4.rotate())
-        document.newPage()
+    private fun addLineChart(document: Document, writer: PdfWriter, lineChart: LineChartData) {
+        startPage(document, writer, PageSize.A4.rotate())
 
         val title = Paragraph(lineChart.title, Font(Font.HELVETICA, 13f, Font.BOLD, Color(35, 64, 99)))
         title.alignment = Element.ALIGN_LEFT
@@ -456,13 +464,11 @@ class PdfReportGenerator {
         chartImage.alignment = Element.ALIGN_CENTER
         chartImage.scaleToFit(760f, 420f)
         document.add(chartImage)
-        document.add(Paragraph(" "))
         document.setPageSize(PageSize.A4)
     }
 
-    private fun addPieChart(document: Document, pieChart: PieChartData) {
-        document.setPageSize(PageSize.A4.rotate())
-        document.newPage()
+    private fun addPieChart(document: Document, writer: PdfWriter, pieChart: PieChartData) {
+        startPage(document, writer, PageSize.A4.rotate())
 
         val title = Paragraph(pieChart.title, Font(Font.HELVETICA, 13f, Font.BOLD, Color(35, 64, 99)))
         title.alignment = Element.ALIGN_LEFT
@@ -498,7 +504,6 @@ class PdfReportGenerator {
         chartImage.alignment = Element.ALIGN_CENTER
         chartImage.scaleToFit(760f, 420f)
         document.add(chartImage)
-        document.add(Paragraph(" "))
         document.setPageSize(PageSize.A4)
     }
 
